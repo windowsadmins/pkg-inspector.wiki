@@ -53,7 +53,7 @@ assumption does not hold on Windows.**
 
 An MSI's install-time logic lives in custom actions, and most commercial installers
 implement theirs as compiled DLLs or bundled EXEs. Package Inspector lists only
-inline VBScript and JScript custom actions. A serious commercial MSI can show a
+VBScript and JScript custom actions. A serious commercial MSI can show a
 completely empty Scripts tab while running a great deal of code.
 
 So the macOS reflex — "scripts tab is empty, this package is inert" — will mislead

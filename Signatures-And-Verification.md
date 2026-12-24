@@ -50,7 +50,9 @@ line prefixes:
 | `certificate_hash:` | Sets Signed |
 | `certificate_subject:` | Provides the "Signed by" string |
 
-Any of those lines existing is sufficient. **Anyone who can edit a text file inside
+The GUI badge needs `signed_at:` or `certificate_hash:`; `certificate_subject:` alone
+leaves it Unsigned. `pkginspector -g` needs `certificate_subject:`, so the two can
+disagree. **Anyone who can edit a text file inside
 the archive can make the badge go green.** This is a provenance label written by the
 packaging tool, not a verification result, and should be read as "the build system
 claims it signed this".
@@ -89,7 +91,7 @@ Get-AuthenticodeSignature .\VendorApp.msi | Format-List *
 ```
 
 The `Status` field is the answer. `Valid` is the only good value; `UnknownError`,
-`NotSigned`, `HashMismatch`, `NotTrusted` and `UnknownError` each mean something
+`NotSigned`, `HashMismatch` and `NotTrusted` each mean something
 different and specific. `SignerCertificate` and `TimeStamperCertificate` give you
 the signer and whether the signature will survive certificate expiry.
 

@@ -18,7 +18,7 @@ by the arguments you pass — see [Mode detection](CLI-Reference#mode-detection)
 
 | Extension | How it is read | Page |
 |---|---|---|
-| `.msi` | Directly through `msi.dll` via the WiX DTF managed wrapper — no extraction, no `msiexec`, no WiX toolchain | [Formats](Formats#msi-windows-installer) |
+| `.msi` | Directly through `msi.dll` via built-in interop — no extraction, no `msiexec`, no WiX toolchain | [Formats](Formats#msi-windows-installer) |
 | `.nupkg` | Opened as a ZIP; `.nuspec` metadata, `payload/` tree, `scripts/` and `tools/` PowerShell | [Formats](Formats#nupkg-nuget--chocolatey) |
 | `.pkg` | Legacy cimipkg ZIP layout, same code path as `.nupkg`, kept for back-compatibility | [Formats](Formats#pkg-legacy-cimipkg-zip) |
 

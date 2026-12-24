@@ -299,5 +299,5 @@ Get-ChildItem *.nupkg | ForEach-Object { "$($_.Name): $(& pkginspector -g -q $_.
 Collect the unsigned ones:
 
 ```powershell
-Get-ChildItem *.nupkg | Where-Object { (& pkginspector -g -q $_.FullName) -eq 'Unsigned' }
+Get-ChildItem *.nupkg | Where-Object { (& pkginspector -g -q $_.FullName) -notlike 'Signed|*' }
 ```

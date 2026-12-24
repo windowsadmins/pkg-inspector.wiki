@@ -9,9 +9,8 @@
 | Windows SDK | Only for `signtool.exe` when signing locally |
 | Visual Studio 2022 or VS Code | Optional |
 
-The WiX toolset is **not** a prerequisite. Only the
-`WixToolset.Dtf.WindowsInstaller` NuGet package is used, and it is a managed wrapper
-over the `msi.dll` that ships with Windows.
+The WiX toolset is **not** a prerequisite. MSI databases are read through a built-in
+interop class over the `msi.dll` that ships with Windows.
 
 ## Repository layout
 
@@ -24,6 +23,8 @@ pkg-inspector/
 │   ├── PackageData.cs
 │   └── BuildInfo.cs
 ├── Services/
+│   ├── Msi/
+│   │   └── MsiDatabase.cs
 │   ├── MsiInspectorService.cs
 │   ├── PackageInspectorService.cs
 │   └── CimipkgVbsDecoder.cs
@@ -84,7 +85,7 @@ manual. If you change the inspection services, exercise at least these cases by 
 |---|---|
 | A third-party MSI with a `File` table and DLL custom actions | Property, file and architecture reads; that non-script actions are correctly skipped |
 | A cimipkg-built MSI | `CIMIAN_PKG_BUILD_INFO` rehydration, the VBS decode, placeholder filtering |
-| An MSI with no `CustomAction` table | The `Tables.Contains` guards |
+| An MSI with no `CustomAction` table | The `TableExists` guards |
 | An MSI with a deliberately malformed `CIMIAN_PKG_BUILD_INFO` | The YAML-failure fallback to property-table metadata |
 | A `.nupkg` with a root `.nuspec` and no `payload/` | `.nuspec` parsing and the empty-file-tree path |
 | A legacy `.pkg` with `payload/` and `scripts/` | The full ZIP path including nested tree building |
@@ -144,8 +145,8 @@ Candidates are certificates in either store that have the Code Signing EKU **or*
 private key, and have not expired.
 
 `signtool.exe` is located by globbing the Windows Kits and Microsoft SDKs directories
-and taking the highest-named match. If it cannot be found, the script warns and
-continues without signing. Signing itself is
+and taking one match from the first location that has it. If it cannot be found, the
+script warns and continues without signing. Signing itself is
 `signtool sign /sha1 <thumbprint> /fd SHA256 /tr <server> /td SHA256`.
 
 List what is available:
@@ -158,14 +159,10 @@ List what is available:
 
 ### Legacy `.pkg` output
 
-Unless `-SkipPkg` is passed, the script looks for `cimipkg` on `PATH` and in a couple
-of well-known locations, and if found stages a `payload/` + `scripts/` +
-`build-info.yaml` tree and builds `pkginspector-<arch>-<version>.pkg`. The generated
-`postinstall.ps1` adds `C:\Program Files\PkgInspector` to the machine `PATH`.
-
-If `cimipkg` is absent the step warns and continues — it is not a build failure. This
-is retained for back-compatibility only; the published distribution channel is the
-release ZIP.
+The legacy `.pkg` step does not work with current cimipkg; pass `-SkipPkg`. The script
+calls cimipkg without `--pkg`, so cimipkg builds an MSI by default, and the staged
+`build-info.yaml` has no `product` block, which cimipkg requires. The published
+distribution channel is the release ZIP.
 
 ## Continuous integration
 

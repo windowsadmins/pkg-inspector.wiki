@@ -34,7 +34,7 @@ The badge, name and Export button are hidden while the welcome screen is showing
 
 ## Tab 1 — Package Info
 
-Three or four panels, top to bottom.
+Two to four panels, top to bottom.
 
 **Package Overview**
 
@@ -100,7 +100,7 @@ Right-clicking a node selects it and offers:
 |---|---|
 | **Export Item...** | Save dialog, then extracts that one file. **ZIP-based packages only** — fails on an MSI. |
 | **Open With** ▸ | Extracts the file to a temp directory and opens it in the chosen application. The submenu is built at right-click time from Notepad, VS Code, PowerShell and PowerShell ISE, listing only those found on disk or on `PATH`. |
-| **Copy Path** | Copies the node's path within the package to the clipboard. |
+| **Copy Path** | Copies the node's path within the package to the clipboard. Files only; folders have no stored path. |
 
 ## Tab 3 — All Scripts
 
@@ -113,12 +113,14 @@ What appears here:
 | Format | Contents |
 |---|---|
 | cimipkg `.msi` | PowerShell decoded out of the base64-chunked VBScript custom actions, named `preinstall.ps1` / `postinstall.ps1` / `uninstall.ps1`. Placeholder stubs are omitted. |
-| third-party `.msi` | Raw `Target` text of inline VBScript and JScript custom actions only. DLL and EXE custom actions are **not listed**. |
+| third-party `.msi` | `Target` text of VBScript and JScript custom actions only. DLL and EXE custom actions are **not listed**. |
 | `.pkg` / `.nupkg` | `*.ps1` from the top level of `scripts/` and `tools/` |
 
 The consequence for a third-party MSI is worth repeating: an empty Scripts tab does
 **not** mean the package runs nothing. It means the package runs nothing this tool
 can read. See [Formats](Formats#custom-actions-and-the-scripts-tab).
+
+Newer cimipkg builds can carry scripts this tool does not list, so do not treat an empty tab on a cimipkg MSI as proof that the package runs no scripts.
 
 Right-click on the script list:
 
@@ -185,9 +187,8 @@ toggle. If the registry read fails, light theme is used.
 
 Every successfully loaded package is added to the top of the Recent Packages list on
 the welcome screen, deduplicated case-insensitively, capped at 20 entries, and
-persisted to `%APPDATA%\PkgInspector\recent.txt` — one absolute path per line. The
-**Clear** action empties the list after a confirmation prompt. Entries whose file has
-disappeared are dropped when you click them.
+persisted to `%APPDATA%\PkgInspector\recent.txt` — one absolute path per line. Entries
+whose file has disappeared are dropped when you click them.
 
 ## A working inspection
 

@@ -1,8 +1,9 @@
 # Architecture
 
 Package Inspector is a single WPF assembly, `pkginspector`, with two entry paths and
-two inspection services. There is no background process, no service, no IPC beyond
-one `Process.Start`, and no network code.
+two inspection services. There is no background process, no service, no IPC, and no
+network code. `Process.Start` is used for the GUI relaunch, links, Explorer and
+Open With.
 
 ## Components
 
@@ -11,7 +12,8 @@ one `Process.Start`, and no network code.
 | `App.xaml.cs` | Entry point. Mode detection, CLI argument parsing, console attach, the two CLI actions, GUI relaunch |
 | `MainWindow.xaml` / `.cs` | The four-tab window, theme handling, export, context menus |
 | `WelcomeControl.xaml` / `.cs` | Welcome screen, file picker, drag/drop, recent-packages list and its persistence |
-| `Services/MsiInspectorService.cs` | `.msi` inspection through the WiX DTF wrapper over `msi.dll` |
+| `Services/MsiInspectorService.cs` | `.msi` inspection through the built-in `msi.dll` interop |
+| `Services/Msi/MsiDatabase.cs` | Built-in read-only `msi.dll` interop: database, view, record and summary-information access |
 | `Services/PackageInspectorService.cs` | `.nupkg` and legacy `.pkg` inspection: ZIP extract, YAML/`.nuspec` parse, file and script scan |
 | `Services/CimipkgVbsDecoder.cs` | Pure string transform: chunked-base64 VBScript back to PowerShell |
 | `Models/PackageData.cs` | `PackageData`, `FileInfo`, `ScriptInfo`, `FileTreeNode`, and the `PackageFormat` enum |
@@ -22,11 +24,14 @@ one `Process.Start`, and no network code.
 
 | Package | Version | Used for |
 |---|---|---|
-| `WixToolset.Dtf.WindowsInstaller` | 5.0.0 | Managed wrapper over `msi.dll` — the whole MSI path |
-| `YamlDotNet` | 13.7.1 | `build-info.yaml` deserialisation |
+| `YamlDotNet` | 18.1.2 | `build-info.yaml` deserialisation |
 | `Microsoft.Extensions.Logging` | 10.0.0 | Referenced |
 | `Microsoft.Extensions.Logging.Console` | 10.0.0 | Referenced, for CLI-mode diagnostics |
 | `AvalonEdit` | 6.3.0.90 | Referenced but **not used** — the script pane in the shipped XAML is a plain read-only `TextBox` |
+
+MSI access needs no package: it goes through the built-in `msi.dll` interop. The
+v2026.06.11.1346 release predates this and still uses the
+`WixToolset.Dtf.WindowsInstaller` wrapper.
 
 Target framework is `net10.0-windows` with both WPF and Windows Forms enabled
 (Windows Forms only for `FolderBrowserDialog`). Nullable reference types and implicit

@@ -37,7 +37,7 @@ part.
 | `Central Directory corrupt`, `End of Central Directory record could not be found`, `not a valid archive` | The file is not a ZIP. Most often: an EXE installer, or an MSI that reached the ZIP path because its extension is not exactly `.msi` | Rename to `.msi` if it is one; otherwise extract it first — [recipe](Recipes#confirm-an-exe-is-a-wrapped-msi-and-extract-it) |
 | `The system cannot open the device or file specified`, `not a valid installation package` | The `.msi` is not a valid MSI database — truncated download, HTML error page saved as `.msi`, or a `.msp` patch renamed | Re-download and compare size; check the magic bytes below |
 | `Access to the path ... is denied` | The file is locked or the temp directory is not writable | Copy the package locally first |
-| `Could not find file` | The path no longer exists — common from a stale Recent Packages entry | Re-open by path |
+| `MSI file not found`, `Package file not found` | The path no longer exists — common from a stale Recent Packages entry | Re-open by path |
 | `There is not enough space on the disk` | ZIP extraction to `%TEMP%` needs room for the full expanded package | Free space, or set `TEMP` to a larger volume |
 
 Confirm what the file actually is before anything else:
@@ -155,7 +155,7 @@ Enumerate the full table yourself with the query in
 
 For a **cimipkg MSI**, an empty tab means the phases had no author-written script:
 cimipkg emits a `# No preinstall scripts` style placeholder for empty phases and the
-inspector filters those out of the list.
+inspector filters those out of the list. Newer cimipkg builds can carry scripts this tool does not list, so do not treat an empty tab as proof that the package runs no scripts.
 
 For a **`.nupkg`**, only `.ps1` files at the top level of `scripts/` and `tools/` are
 collected. A Chocolatey package with its logic in a nested directory, or in a `.cmd`,

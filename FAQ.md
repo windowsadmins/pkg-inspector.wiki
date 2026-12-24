@@ -58,7 +58,7 @@ you. The exact mapping and a PowerShell function for it are on
 
 ### The Scripts tab is empty. Does the package run nothing?
 
-No — that inference is safe on macOS and wrong on Windows. Only inline VBScript and
+No — that inference is safe on macOS and wrong on Windows. Only VBScript and
 JScript custom actions are listed. DLL and EXE custom actions, which is how most
 commercial installers do their work, are invisible here. Query the full
 `CustomAction` table before concluding anything:

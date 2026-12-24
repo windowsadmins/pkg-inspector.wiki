@@ -215,7 +215,7 @@ pkginspector -s .\VendorApp.msi
 That opens directly on the **All Scripts** tab. Read every entry.
 
 Then read this paragraph, because it is the most important caveat on the whole wiki:
-the Scripts tab shows **only inline VBScript and JScript custom actions**. Custom
+the Scripts tab shows **only VBScript and JScript custom actions**. Custom
 actions implemented as a DLL or an EXE — which is how most commercial installers do
 their real work — are not listed. An empty Scripts tab means nothing was found that
 this tool can read.
@@ -305,7 +305,7 @@ Get-ChildItem *.msi | ForEach-Object {
 For ZIP-based packages, `-g -q` reads the packaging system's own signing claim:
 
 ```powershell
-Get-ChildItem *.nupkg | Where-Object { (& pkginspector -g -q $_.FullName) -eq 'Unsigned' }
+Get-ChildItem *.nupkg | Where-Object { (& pkginspector -g -q $_.FullName) -notlike 'Signed|*' }
 ```
 
 Be clear about which question each answers: the first is cryptographic, the second is
@@ -348,9 +348,9 @@ Attach that file. It is plain text, it diffs cleanly against the report for the
 previous version, and it captures the script content as it was at review time.
 
 For an MSI, expect the export to fail with `Failed to export package` when the file
-list is non-empty ([why](Troubleshooting#export-fails-on-an-msi)). In that case
-capture the pieces individually: export each script from the Scripts tab context
-menu, and copy the Metadata tab contents.
+list is non-empty ([why](Troubleshooting#export-fails-on-an-msi)). The dialog
+reports a failure, but `package-report.txt` is already in the export folder. Export
+scripts individually from the Scripts tab.
 
 ---
 
@@ -373,6 +373,7 @@ the phase genuinely has no author-written script (cimipkg's `# No <phase> script
 placeholder is filtered out of the list); or the base64 did not decode, in which case
 the raw VBScript is shown instead of nothing. All three are described in
 [Formats](Formats#the-cimipkg-vbscript-decoder).
+Newer cimipkg builds can carry scripts this tool does not list, so do not treat an empty tab as proof that the package runs no scripts.
 
 ---
 

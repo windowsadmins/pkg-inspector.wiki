@@ -25,9 +25,9 @@ evaluates, the component and file inventory, the install sequences, and the cust
 actions. The payload itself is either inside embedded CAB streams or beside the MSI
 as external CABs.
 
-Package Inspector opens the database read-only through the
-`WixToolset.Dtf.WindowsInstaller` managed wrapper over `msi.dll`
-(`new Database(path, DatabaseOpenMode.ReadOnly)`). No extraction happens, `msiexec`
+Package Inspector opens the database read-only through a small built-in `msi.dll`
+interop class (`Services/Msi/MsiDatabase.cs`,
+`MsiDatabase.OpenReadOnly(path)`). No extraction happens, `msiexec`
 is never invoked, and the WiX toolset does not need to be installed. Nothing in the
 package is executed.
 
@@ -36,12 +36,12 @@ package is executed.
 | Source | Query / API | Used for |
 |---|---|---|
 | `Property` table | `` SELECT `Property`, `Value` FROM `Property` `` | All metadata and identity fields below |
-| Summary Information stream | `Database.SummaryInfo.Template` | Architecture |
+| Summary Information stream | `MsiDatabase.GetSummaryTemplate()` | Architecture |
 | `File` table | `` SELECT `File`, `FileName`, `FileSize`, `Component_` FROM `File` `` | Payload file list and sizes |
 | `CustomAction` table | `` SELECT `Action`, `Type`, `Target` FROM `CustomAction` `` | The Scripts tab |
 | The file on disk | `X509Certificate2.CreateFromSignedFile` | Authenticode signer subject |
 
-Every table read is guarded by a `db.Tables.Contains(...)` check, so an MSI with no
+Every table read is guarded by a `db.TableExists(...)` check, so an MSI with no
 `File` table or no `CustomAction` table inspects cleanly with those views empty.
 
 ### Identity fields
@@ -202,6 +202,7 @@ ending ` scripts` with no newline in it — for example `# No preinstall scripts
 custom action still exists in the MSI sequence tables; it just has nothing worth
 reading, so an empty Scripts tab on a cimipkg MSI means "no author-written scripts",
 not "no custom actions".
+Newer cimipkg builds can carry scripts this tool does not list, so do not treat an empty tab as proof that the package runs no scripts.
 
 ### MSI caveats summary
 
@@ -347,7 +348,7 @@ rather than a `.nuspec`.
 
 | Entry point | Accepts `.pkg`? |
 |---|---|
-| File → Open dialog filter | No — the filter is `*.msi;*.nupkg`. Switch to "All Files" to pick one. |
+| Welcome screen file dialog filter | No — the filter is `*.msi;*.nupkg`. Switch to "All Files" to pick one. |
 | Drag and drop onto the window | Yes, explicitly allowed for back-compatibility |
 | Drag and drop onto the welcome screen | Yes, same |
 | Command-line path | Yes |

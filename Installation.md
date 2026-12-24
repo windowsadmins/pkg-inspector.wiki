@@ -19,8 +19,7 @@ There is no x86 (32-bit) release. `build.ps1 -Architecture auto` will fall back 
 no such build is published.
 
 `msi.dll` is a Windows component and is always present, so MSI inspection needs
-nothing extra installed. The WiX toolset itself is **not** a prerequisite — only the
-`WixToolset.Dtf.WindowsInstaller` managed wrapper, which is compiled into the binary.
+nothing extra installed. The WiX toolset is **not** a prerequisite.
 
 ## Install from a release ZIP
 
@@ -90,10 +89,11 @@ Confirm CLI mode works, which also proves the console-attach path is functioning
 pkginspector --help
 ```
 
-Confirm MSI reading works against any MSI already on the machine:
+Confirm MSI reading works against any MSI already on the machine, from an elevated
+shell:
 
 ```powershell
-pkginspector "$env:SystemRoot\Installer\*.msi"
+pkginspector (Get-ChildItem "$env:SystemRoot\Installer\*.msi" | Select-Object -First 1).FullName
 ```
 
 That last command opens the GUI. If the window appears with a populated

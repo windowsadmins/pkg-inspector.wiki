@@ -63,7 +63,7 @@ longer exists are filtered out at load time and removed permanently when clicked
 Read and write failures are swallowed silently, so a read-only or missing `%APPDATA%`
 simply means no recent list.
 
-Clear it from the welcome screen, or delete the file:
+Delete the file to clear it:
 
 ```powershell
 Remove-Item "$env:APPDATA\PkgInspector\recent.txt" -ErrorAction SilentlyContinue
@@ -174,7 +174,8 @@ they are what drives the signature badge for ZIP-based packages and the `-g` out
 | `certificate_subject` | Provides the "Signed by" string and the `-g` summary |
 | `certificate_hash` | Marks the package Signed; printed by `-g` as "certificate hash" |
 
-None of them is verified against anything. See
+The GUI badge needs `signed_at` or `certificate_hash`, while `pkginspector -g` needs
+`certificate_subject`, so the two can disagree. None of them is verified against anything. See
 [Signatures and Verification](Signatures-And-Verification).
 
 ### Worked example
@@ -220,7 +221,7 @@ signing_certificate: Example Publisher Code Signing
 
 Loading a package carrying that document shows Name, Version, Description, Author,
 License and Homepage in the overview; `C:\Program Files\SampleApp` and `None` in
-Installation Details; `Utilities` in MSI Identity; `Microsoft.VCRedist.2015plus` in
+Installation Details; (MSI only) `Utilities` in MSI Identity; `Microsoft.VCRedist.2015plus` in
 Dependencies; and the whole document verbatim on the Metadata tab.
 
 ## Build-time configuration: `.env`
@@ -232,11 +233,7 @@ tool, never running it.
 | Variable | Used for |
 |---|---|
 | `PREFERRED_CERT_SUBJECT` | Certificate auto-selection prefers a certificate whose subject contains this string |
-| `CERTIFICATE_THUMBPRINT` | An explicit thumbprint to sign with |
-| `BUILD_VERSION` | Overrides the automatic timestamp version |
-| `PACKAGE_ID_PREFIX` | Substituted into the `identifier` in the repository's own `build-info.yaml` |
-| `PACKAGE_DEVELOPER` | The developer name for the repository's own packaging metadata |
+| `PACKAGE_ID_PREFIX` | Used in the `identifier` of the repository's own `build-info.yaml`; resolved by cimipkg when run against the repository root, not by `build.ps1` |
 
-`.env` is git-ignored. An unset `PACKAGE_ID_PREFIX` deliberately leaves the literal
-`${PACKAGE_ID_PREFIX}` placeholder in the generated identifier rather than silently
-producing an anonymous one. Details on [Development](Development#code-signing).
+`.env` is git-ignored. To choose a signing certificate or a version explicitly, pass
+`-CertificateThumbprint` or `-Version` to `build.ps1`. Details on [Development](Development#code-signing).
