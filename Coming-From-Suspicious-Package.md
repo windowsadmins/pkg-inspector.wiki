@@ -16,12 +16,12 @@ deeper features do not.
 |---|---|---|
 | Package Info tab | **Package Info** tab | Name, version, description, author, license, homepage, signature, install location, file and script counts |
 | All Files tab | **All Files** tab | Real directory tree for `.pkg`/`.nupkg`; a flat, path-less list for `.msi` |
-| All Scripts tab | **All Scripts** tab | Inline script custom actions for `.msi`; `scripts/` and `tools/` PowerShell for ZIP packages |
+| All Scripts tab | **All Scripts** tab | Script custom actions and cimipkg scripts for `.msi`; `scripts/` and `tools/` PowerShell for ZIP packages |
 | Quick Look preview of a payload file | Not implemented | "Open With" extracts to `%TEMP%` and hands the file to Notepad, VS Code, PowerShell or PowerShell ISE |
 | Component packages list | `-p` flag, which prints a fixed "not applicable" notice | Windows Installer has no equivalent of a flat-package component; the flag exists for CLI parity only |
 | Receipts / "is this installed?" | Not implemented | Nothing consults the local machine. Use the registry queries on [Product Codes and Registry GUIDs](Product-Codes-And-Registry-GUIDs#using-it-against-a-real-machine) |
 | Install-location prediction per file | Not implemented | The MSI `Directory` table is not walked; use `msiexec /a` ([recipe](Recipes#work-out-where-an-msi-actually-installs-its-files)) |
-| Signature validity, with a real verdict | Certificate extraction only | The badge does **not** validate. Use `Get-AuthenticodeSignature`. See [Signatures and Verification](Signatures-And-Verification) |
+| Signature validity, with a real verdict | MSI only, without revocation checking | ZIP packages show a claimed signer as **Not verified**. See [Signatures and Verification](Signatures-And-Verification) |
 | Notarization / Gatekeeper status | No equivalent exists on Windows | The closest concepts are SmartScreen reputation and WDAC/AppLocker policy, neither of which this tool consults |
 | `spkg` command-line tool | `pkginspector` CLI | Much smaller: two output-producing flags, no structured output. [CLI Reference](CLI-Reference) |
 | Quick Look plugin in Finder | Not implemented | No shell extension, no preview handler, no file association |
@@ -41,7 +41,7 @@ Some things do not translate as a feature but as a different idea entirely.
 | Bill of materials (BOM) | The MSI `File`, `Component` and `Directory` tables | Only `File` is read |
 | Flat package (`xar`) | MSI (COM structured storage), or a ZIP for `.nupkg` | [Formats](Formats) |
 | Distribution bundle with multiple component packages | A WiX Burn bundle carrying several MSIs | Not readable — extract with `/layout` first ([recipe](Recipes#confirm-an-exe-is-a-wrapped-msi-and-extract-it)) |
-| Notarized, signed, and Gatekeeper-approved | Authenticode-signed, timestamped, and permitted by local code-integrity policy | Only the first is even partially checked |
+| Notarized, signed, and Gatekeeper-approved | Authenticode-signed, timestamped, and permitted by local code-integrity policy | Only the Authenticode signature is checked |
 | `/Library` vs `~/Library` install | Per-machine (`ALLUSERS=1`) vs per-user | [Recipe](Recipes#check-whether-a-package-installs-per-user) — this is **not** shown as a field, you read it off the property dump |
 | Requires restart flag | `REBOOT`, `ScheduleReboot`, `ForceReboot` properties and actions | Property dump on the Metadata tab. The Restart Action row is populated from packaging metadata only |
 
@@ -84,7 +84,7 @@ The Suspicious Package habit, rewritten for this tool:
 | You used to | Now do |
 |---|---|
 | Quick Look the `.pkg` in Finder | `pkginspector <path>`, or drag the file onto the window |
-| Glance at the signature line | Glance at the badge, then run `Get-AuthenticodeSignature` because the badge does not validate |
+| Glance at the signature line | Glance at the badge; for revocation or timestamp detail run `Get-AuthenticodeSignature` |
 | Read the identifier and version | Read ProductCode, UpgradeCode and Version from the MSI Identity panel |
 | Skim the scripts | Skim the Scripts tab, then query the full `CustomAction` table |
 | Check where files land | `msiexec /a` to a scratch directory |

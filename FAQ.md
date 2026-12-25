@@ -30,12 +30,12 @@ inspection comes back empty. Read `AppxManifest.xml` out of the ZIP directly, or
 
 No. The MSI path opens the database read-only and never invokes `msiexec` or executes
 a custom action. The ZIP path extracts files to `%TEMP%` but never runs one. The
-cimipkg VBScript decoder performs the same base64 decode a custom action would do at
-install time, but as a pure string operation with no script host involved.
+cimipkg script readers only decode base64 text, with no script host involved.
 
 The one exception to "nothing from the package affects your machine": the Homepage
-row on the Package Info tab is a live hyperlink that opens your default browser at
-whatever URL the *package* declared. Look before you click.
+row on the Package Info tab is a live hyperlink when the *package* declared an `http`
+or `https` URL, and opens your default browser there. Anything else is plain text.
+Look before you click.
 
 ### Does it need admin rights?
 
@@ -58,19 +58,18 @@ you. The exact mapping and a PowerShell function for it are on
 
 ### The Scripts tab is empty. Does the package run nothing?
 
-No — that inference is safe on macOS and wrong on Windows. Only VBScript and
-JScript custom actions are listed. DLL and EXE custom actions, which is how most
+No — that inference is safe on macOS and wrong on Windows. Apart from cimipkg's own
+scripts, only VBScript and JScript custom actions are listed. DLL and EXE custom actions, which is how most
 commercial installers do their work, are invisible here. Query the full
 `CustomAction` table before concluding anything:
 [recipe](Recipes#read-what-a-package-runs-before-you-deploy-it).
 
 ### It says "Signed". Is the package trustworthy?
 
-Not established. For an MSI, "Signed" means a certificate was successfully extracted
-from the file — no chain validation, no expiry check, no revocation check, and no
-check that the signature actually matches the file's contents. For a `.nupkg` or
-`.pkg` it means someone wrote three lines into a text file inside the archive. Use
-`Get-AuthenticodeSignature` for a real verdict; the full picture is on
+For an MSI, "Signed" means Windows accepts the Authenticode signature for that file;
+revocation is not looked up. A `.nupkg` or `.pkg` never shows "Signed": "Not verified"
+means someone wrote signature keys into a text file inside the archive. A valid
+signature says who signed a package, not that what it does is safe. See
 [Signatures and Verification](Signatures-And-Verification).
 
 ### Does it show file hashes, or verify integrity?
@@ -103,8 +102,8 @@ uses.
 ### Why does `pkginspector -g` fail on my MSI?
 
 Because `-g` is implemented as a ZIP read of `build-info.yaml`, and an MSI is not a
-ZIP. It is a documented limitation, not a misuse. MSI signatures are shown in the GUI
-badge only.
+ZIP. It is a documented limitation, not a misuse. MSI signatures are verified and shown
+in the GUI only.
 
 ### Can it read a `.mst` transform or a `.msp` patch?
 
@@ -143,7 +142,7 @@ No. Only `win-x64` and `win-arm64` are published.
 
 cimipkg is a packaging tool that produces MSIs carrying their original
 `build-info.yaml` in a `CIMIAN_PKG_BUILD_INFO` property, and their PowerShell scripts
-as base64-chunked VBScript custom actions. Package Inspector detects those and gives
-you a richer view — the original metadata, and the PowerShell decoded back to
-readable source. You do not need cimipkg for anything; third-party MSIs inspect
+in the `Binary` table (VBScript custom actions in older builds). Package Inspector
+detects those and gives you a richer view — the original metadata, and the PowerShell
+as readable source. You do not need cimipkg to use it; third-party MSIs inspect
 perfectly well without it, just with fewer fields populated.

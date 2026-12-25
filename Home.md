@@ -55,9 +55,9 @@ pkginspector --help
 
 Stated up front, because these are the assumptions most likely to bite you:
 
-- **It never validates a signature chain.** A green "Signed" badge means a
-  certificate was successfully extracted from the file, nothing more. No chain
-  building, no revocation check, no timestamp check, no "is this cert trusted here".
+- **It does not check certificate revocation.** **Signed** means Windows accepts an
+  MSI's Authenticode signature; a ZIP package's signature is only a claim, shown as
+  **Not verified**.
   See [Signatures and Verification](Signatures-And-Verification).
 - **It computes no hashes.** There is no SHA-256 display, no hash comparison, no
   file-integrity check anywhere in the code.

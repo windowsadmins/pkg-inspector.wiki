@@ -1,7 +1,7 @@
 # Installation
 
-Package Inspector ships as a self-contained, single-file `pkginspector.exe`. There is
-no installer, no runtime prerequisite and no elevation requirement.
+Package Inspector ships as a self-contained, single-file `pkginspector.exe`, in an MSI
+and in a ZIP. It needs no runtime and runs as a standard user.
 
 ## Requirements
 
@@ -21,10 +21,14 @@ no such build is published.
 `msi.dll` is a Windows component and is always present, so MSI inspection needs
 nothing extra installed. The WiX toolset is **not** a prerequisite.
 
-## Install from a release ZIP
+## Install from the MSI
 
-This is the only published distribution channel. There is no MSI, no `.nupkg`, no
-winget manifest and no Chocolatey package for Package Inspector itself.
+Each release carries `PkgInspector-<arch>-<version>.msi`, built with
+[cimipkg](https://github.com/windowsadmins/cimian-pkg). It installs into
+`C:\Program Files\PkgInspector`, adds that folder to the machine `PATH`, and replaces
+an earlier cimipkg-built install.
+
+## Install from a release ZIP
 
 Download the architecture-appropriate ZIP from the
 [releases page](https://github.com/windowsadmins/pkg-inspector/releases):
@@ -54,10 +58,8 @@ if ($path -notlike "*$dir*") {
 Writing the machine `PATH` requires an elevated shell. Open a new shell afterwards —
 `PATH` changes do not reach already-running processes.
 
-`C:\Program Files\PkgInspector` is the location the project's own packaging metadata
-has always used (`install_location` in `build-info.yaml`, and the `postinstall.ps1`
-that `build.ps1` generates), so it is the path the rest of this wiki assumes. Nothing
-in the code requires it.
+`C:\Program Files\PkgInspector` is where the MSI installs, so it is the path the rest
+of this wiki assumes. Nothing in the code requires it.
 
 ## Release binaries are unsigned
 
@@ -116,15 +118,16 @@ $lnk.Save()
 
 ## Upgrade
 
-Replace `pkginspector.exe` with the newer one. There is no upgrade logic, no
+Install the newer MSI, or for a ZIP install replace `pkginspector.exe`. There is no
 migration and no version check. The only persistent state is the recent-packages
 list, which is a plain text file and is not touched by an upgrade — see
 [Configuration](Configuration#recent-packages-list).
 
 ## Uninstall
 
-Delete the directory and remove it from `PATH`. Optionally remove the per-user state
-directory.
+Uninstall an MSI install from Programs and Features or with `msiexec /x`. For a ZIP
+install, delete the directory and remove it from `PATH`. Optionally remove the per-user
+state directory.
 
 ```powershell
 Remove-Item 'C:\Program Files\PkgInspector' -Recurse -Force
@@ -140,7 +143,7 @@ $path = [Environment]::GetEnvironmentVariable('PATH', 'Machine')
 Remove-Item "$env:APPDATA\PkgInspector" -Recurse -Force -ErrorAction SilentlyContinue
 ```
 
-Nothing is written to the registry, no service is registered, and no scheduled task
+The application writes nothing to the registry, no service is registered, and no scheduled task
 is created. Temporary extraction directories under `%TEMP%\pkginspector_<guid>` are
 deleted by the inspector when it finishes reading a ZIP-based package; the ones
 created for "Export" and "Open With" are deliberately left behind for the external

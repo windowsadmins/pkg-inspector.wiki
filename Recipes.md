@@ -215,7 +215,7 @@ pkginspector -s .\VendorApp.msi
 That opens directly on the **All Scripts** tab. Read every entry.
 
 Then read this paragraph, because it is the most important caveat on the whole wiki:
-the Scripts tab shows **only VBScript and JScript custom actions**. Custom
+for a third-party MSI the Scripts tab shows **only VBScript and JScript custom actions**. Custom
 actions implemented as a DLL or an EXE — which is how most commercial installers do
 their real work — are not listed. An empty Scripts tab means nothing was found that
 this tool can read.
@@ -292,8 +292,7 @@ on the Package Info tab has it directly, from `install_location` in the embedded
 
 **Goal:** spot the odd one out in a batch of vendor downloads.
 
-For MSIs, use the real verifier rather than Package Inspector, because the badge does
-not validate anything:
+For MSIs, run the verifier directly, which covers a whole folder at once:
 
 ```powershell
 Get-ChildItem *.msi | ForEach-Object {
@@ -305,11 +304,12 @@ Get-ChildItem *.msi | ForEach-Object {
 For ZIP-based packages, `-g -q` reads the packaging system's own signing claim:
 
 ```powershell
-Get-ChildItem *.nupkg | Where-Object { (& pkginspector -g -q $_.FullName) -notlike 'Signed|*' }
+Get-ChildItem *.nupkg | Where-Object { (& pkginspector -g -q $_.FullName) -notlike 'Unverified|*' }
 ```
 
-Be clear about which question each answers: the first is cryptographic, the second is
-a label the build system wrote. See
+That second command lists the packages that do not even claim a signer. Be clear about
+which question each answers: the first is cryptographic, the second is a label the
+build system wrote. See
 [Signatures and Verification](Signatures-And-Verification).
 
 ---
@@ -363,17 +363,15 @@ diff it against source, or to reuse it.
 pkginspector -s .\SomeApp.msi
 ```
 
-If the MSI was built by cimipkg, the Scripts tab shows the decoded PowerShell rather
-than the base64-chunked VBScript wrapper. Right-click the script → **Export
-Script...** → save as `.ps1`. The exported file is the decoded content from memory,
-so script export works even though payload export does not.
+If the MSI was built by cimipkg, the Scripts tab shows the PowerShell itself: read
+from the `Binary` table, or decoded from the VBScript wrapper of an older build.
+Right-click the script → **Export Script...** → save as `.ps1`. The exported file is
+the content from memory, so script export works even though payload export does not.
 
-If the tab is empty, one of three things is true: the package is not a cimipkg build;
-the phase genuinely has no author-written script (cimipkg's `# No <phase> scripts`
-placeholder is filtered out of the list); or the base64 did not decode, in which case
-the raw VBScript is shown instead of nothing. All three are described in
-[Formats](Formats#the-cimipkg-vbscript-decoder).
-Newer cimipkg builds can carry scripts this tool does not list, so do not treat an empty tab as proof that the package runs no scripts.
+An entry typed **Unrecognised Custom Action** means the action or the package differs
+from what cimipkg writes, so its script is not shown. If the tab is empty, the package
+is not a cimipkg build or no phase has an author-written script. See
+[Formats](Formats#cimipkg-scripts).
 
 ---
 

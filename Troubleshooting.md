@@ -16,7 +16,7 @@ Diagnosis is therefore by symptom, which is what this page is.
 | Scripts tab is empty on a vendor MSI | [below](#scripts-tab-is-empty) |
 | Files tab is empty on a `.nupkg` | [below](#files-tab-is-empty-on-a-nupkg) |
 | No install path shown for an MSI | [below](#install-location-is-blank) |
-| A signed package shows as Unsigned | [below](#a-signed-package-shows-as-unsigned) |
+| A signed package does not show as Signed | [below](#a-signed-package-does-not-show-as-signed) |
 | Metadata tab looks incomplete | [below](#metadata-tab-is-missing-properties) |
 | Console window flashes and vanishes | [below](#console-window-flashes-and-vanishes) |
 | No CLI output when run from a script | [below](#no-cli-output-in-a-script-or-scheduled-task) |
@@ -128,7 +128,7 @@ Error reading package: End of Central Directory record could not be found.
 
 Exit code `1`. This is expected, not a bug in your invocation: `-g` is implemented as
 a ZIP read of `build-info.yaml`, so it supports `.nupkg` and `.pkg` only. MSI
-signatures appear in the GUI badge, and only there.
+signatures are verified and shown in the GUI only.
 
 For a real answer on an MSI:
 
@@ -155,7 +155,7 @@ Enumerate the full table yourself with the query in
 
 For a **cimipkg MSI**, an empty tab means the phases had no author-written script:
 cimipkg emits a `# No preinstall scripts` style placeholder for empty phases and the
-inspector filters those out of the list. Newer cimipkg builds can carry scripts this tool does not list, so do not treat an empty tab as proof that the package runs no scripts.
+inspector filters those out of the list. A cimipkg action or package that is not [recognised](Formats#cimipkg-scripts) is listed as **Unrecognised Custom Action** instead of a script.
 
 For a **`.nupkg`**, only `.ps1` files at the top level of `scripts/` and `tools/` are
 collected. A Chocolatey package with its logic in a nested directory, or in a `.cmd`,
@@ -191,16 +191,18 @@ tab's property dump, or resolve the real layout with `msiexec /a` —
 
 ---
 
-## A signed package shows as Unsigned
+## A signed package does not show as Signed
 
 | Package | Why |
 |---|---|
-| `.nupkg` signed for nuget.org | The `.signature.p7s` entry is never read. Only `build-info.yaml` signature keys count here. Verify with `nuget verify -Signatures` |
-| `.pkg` / `.nupkg` from a build system | The build did not write `signed_at`, `certificate_subject` or `certificate_hash` into `build-info.yaml` |
-| `.msi` that is definitely signed | `X509Certificate2.CreateFromSignedFile` threw. Confirm with `Get-AuthenticodeSignature`; if that reports `Valid`, the badge is wrong and the real signature is fine |
+| `.nupkg` signed for nuget.org | The `.signature.p7s` entry is never read. Verify with `nuget verify -Signatures` |
+| `.pkg` / `.nupkg` showing **Not verified** | Expected: a ZIP package's signature cannot be verified |
+| `.pkg` / `.nupkg` showing **Unsigned** | `build-info.yaml` has no `signature:` block and no flat signature keys |
+| `.msi` showing **Not verified** | `WinVerifyTrust` rejected it on this machine, for example an untrusted or expired certificate or a changed file. Confirm with `Get-AuthenticodeSignature` |
+| `.msi` showing **Unsigned** | No certificate could be read from the file |
 
-The inverse also happens: a package showing **Signed** may have an expired, revoked
-or untrusted certificate, because nothing is validated. Always confirm with
+An MSI showing **Signed** can still have a revoked certificate, because revocation is
+not looked up. Confirm with
 `Get-AuthenticodeSignature` before making a trust decision.
 
 ---

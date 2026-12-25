@@ -91,7 +91,7 @@ Set-Content -Path "$env:APPDATA\PkgInspector\recent.txt" -Value @(
 Nothing else is written anywhere. No logs, no crash dumps, no telemetry, no network
 access of any kind. The only outbound action the tool ever takes is
 `Process.Start` on the Homepage hyperlink, which opens your default browser at the
-URL the *package* declared — the one place where package content influences what
+`http` or `https` URL the *package* declared — the one place where package content influences what
 happens on your machine, and a reason to look at that URL before clicking it.
 
 ## Package-side configuration: `build-info.yaml`
@@ -101,7 +101,7 @@ three places:
 
 | Format | Location |
 |---|---|
-| `.msi` (cimipkg-built) | The `CIMIAN_PKG_BUILD_INFO` property in the MSI `Property` table |
+| `.msi` (cimipkg-built) | The `CIMIAN_PKG_BUILD_INFO` property in the MSI `Property` table, base64-encoded (plain YAML in older builds) |
 | `.pkg` | The `build-info.yaml` entry at the archive root |
 | `.nupkg` | The `build-info.yaml` entry at the archive root, if present; otherwise the root `.nuspec` is used instead |
 
@@ -121,7 +121,7 @@ Top-level keys the model defines:
 | `description` | string | empty | Overview Description |
 | `author` | string | empty | Overview Author |
 | `license` | string | empty | Overview License |
-| `homepage` | string | empty | Overview Homepage, as a clickable link |
+| `homepage` | string | empty | Overview Homepage, a link when it is an `http` or `https` URL |
 | `dependencies` | list of strings | empty | Dependencies panel — the panel is hidden when empty |
 | `target` | string | `/` | Overview Target (report only) |
 | `install_location` | string | empty | Installation Details → Install Location |
@@ -155,9 +155,9 @@ document.
 | `developer` | Overview Author, when the top-level `author` is empty |
 | `description` | Overview Description, when the top-level `description` is empty |
 | `installer_type` | Parsed, not displayed |
-| `url` | Parsed, not displayed |
+| `url` | Overview Homepage, when the top-level `homepage` is empty |
 | `copyright` | Parsed, not displayed |
-| `license` | Parsed, not displayed |
+| `license` | Overview License, when the top-level `license` is empty |
 | `tags` | Parsed, not displayed |
 
 The nested block is merged **up** into the top-level fields only where the top-level
@@ -165,18 +165,18 @@ value is empty, so a document that sets both keeps the top-level one.
 
 ### Signature keys
 
-These are matched by line prefix on the raw text, not through the YAML model, and
-they are what drives the signature badge for ZIP-based packages and the `-g` output:
+These are read for ZIP-based packages. They drive the signature badge and the `-g`
+output, and none of them is verified against anything:
 
 | Key | Effect |
 |---|---|
-| `signed_at` | Marks the package Signed; printed by `-g` as "signed at" |
-| `certificate_subject` | Provides the "Signed by" string and the `-g` summary |
-| `certificate_hash` | Marks the package Signed; printed by `-g` as "certificate hash" |
+| `signature.certificate.subject` | Claimed signer |
+| `signature.certificate.thumbprint` | Printed by `-g` as "certificate hash" |
+| `signature.timestamp` | Printed by `-g` as "signed at" |
+| `certificate_subject` | Older flat form of the claimed signer |
+| `signed_at`, `certificate_hash` | Older flat forms; on their own they mark the package **Not verified** in the GUI only |
 
-The GUI badge needs `signed_at` or `certificate_hash`, while `pkginspector -g` needs
-`certificate_subject`, so the two can disagree. None of them is verified against anything. See
-[Signatures and Verification](Signatures-And-Verification).
+See [Signatures and Verification](Signatures-And-Verification).
 
 ### Worked example
 
@@ -232,8 +232,10 @@ tool, never running it.
 
 | Variable | Used for |
 |---|---|
+| `CERTIFICATE_THUMBPRINT` | Signs with this certificate when `-CertificateThumbprint` is not given |
+| `BUILD_VERSION` | Version to build when `-Version` is not given |
 | `PREFERRED_CERT_SUBJECT` | Certificate auto-selection prefers a certificate whose subject contains this string |
-| `PACKAGE_ID_PREFIX` | Used in the `identifier` of the repository's own `build-info.yaml`; resolved by cimipkg when run against the repository root, not by `build.ps1` |
+| `PACKAGE_ID_PREFIX` | Prefix of the MSI's package identifier; `com.github.windowsadmins` when unset |
 
-`.env` is git-ignored. To choose a signing certificate or a version explicitly, pass
-`-CertificateThumbprint` or `-Version` to `build.ps1`. Details on [Development](Development#code-signing).
+`.env` is git-ignored. The `-CertificateThumbprint` and `-Version` parameters of
+`build.ps1` win over it. Details on [Development](Development#code-signing).

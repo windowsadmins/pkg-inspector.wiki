@@ -16,6 +16,10 @@ Open With.
 | `Services/Msi/MsiDatabase.cs` | Built-in read-only `msi.dll` interop: database, view, record and summary-information access |
 | `Services/PackageInspectorService.cs` | `.nupkg` and legacy `.pkg` inspection: ZIP extract, YAML/`.nuspec` parse, file and script scan |
 | `Services/CimipkgVbsDecoder.cs` | Pure string transform: chunked-base64 VBScript back to PowerShell |
+| `Services/CimipkgScriptAction.cs`, `CimipkgRuntime.cs` | Recognise cimipkg's `Binary`-table script actions |
+| `Services/Authenticode.cs` | `WinVerifyTrust` check of an MSI |
+| `Services/PackageSignatureReader.cs` | Reads the signature a `build-info.yaml` claims |
+| `Services/DisplayText.cs` | Escapes control characters and `\|` in package values |
 | `Models/PackageData.cs` | `PackageData`, `FileInfo`, `ScriptInfo`, `FileTreeNode`, and the `PackageFormat` enum |
 | `Models/BuildInfo.cs` | `build-info.yaml` schema and the nested `ProductInfo` block |
 | `Converters/BoolToVisibilityConverter.cs` | Three value converters, including the signature badge brush |
@@ -76,9 +80,9 @@ flowchart LR
         M2 --> M3[SummaryInfo.Template → Architecture]
         M3 --> M4[File table → flat file list]
         M4 --> M5[CustomAction table]
-        M5 --> M6[CimipkgVbsDecoder.TryDecode]
+        M5 --> M6[Binary table script, or CimipkgVbsDecoder.TryDecode]
         M6 --> M7[Build one-level file tree]
-        M7 --> M8[CreateFromSignedFile → cert subject]
+        M7 --> M8[Certificate subject, then WinVerifyTrust]
     end
     subgraph ZIP["PackageInspectorService — .nupkg / .pkg"]
         Z1[Extract to %TEMP%] --> Z2[build-info.yaml, else root .nuspec]
@@ -110,7 +114,8 @@ Everything the UI shows is a property on one object:
 | `Files` (`List<FileInfo>`) | MSI `File` table, or the `payload/` scan |
 | `Scripts` (`List<ScriptInfo>`) | Script custom actions, or `scripts/` + `tools/` |
 | `FileTree` (`List<FileTreeNode>`) | Built from `Files` — one level for MSI, nested for ZIP |
-| `IsSigned`, `SignedBy` | Authenticode certificate, or YAML signature keys |
+| `IsSigned`, `SignedBy` | A verified MSI Authenticode signature |
+| `HasSignatureClaim`, `ClaimedSigner` | An MSI certificate that does not verify, or YAML signature keys |
 | `ProductCode`, `UpgradeCode`, `Identifier`, `Architecture`, `FullVersion`, `IsCimipkgMsi` | MSI path only; empty for ZIP packages, and their UI rows collapse |
 
 `IsCimipkgMsi` exists so future format-specific views can key off a known package
@@ -157,8 +162,8 @@ These are structural, not bugs to be worked around in usage:
   export is unaffected because it writes in-memory content.
 - **The MSI file tree is intentionally flat.** Resolving real paths needs a
   `Directory` table walk that is not implemented.
-- **CLI signature checking is ZIP-only** while GUI signature checking is
-  Authenticode-only. The two mechanisms share nothing.
+- **CLI signature reporting is ZIP-only.** An MSI's signature is verified in the GUI
+  only.
 - **`-f` navigation is a TODO.** The tab is selected; the file is not located.
 - **AvalonEdit is a dependency with no consumer**, so the script pane has no syntax
   highlighting despite the reference.

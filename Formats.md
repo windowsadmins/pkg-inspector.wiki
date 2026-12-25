@@ -38,8 +38,9 @@ package is executed.
 | `Property` table | `` SELECT `Property`, `Value` FROM `Property` `` | All metadata and identity fields below |
 | Summary Information stream | `MsiDatabase.GetSummaryTemplate()` | Architecture |
 | `File` table | `` SELECT `File`, `FileName`, `FileSize`, `Component_` FROM `File` `` | Payload file list and sizes |
-| `CustomAction` table | `` SELECT `Action`, `Type`, `Target` FROM `CustomAction` `` | The Scripts tab |
-| The file on disk | `X509Certificate2.CreateFromSignedFile` | Authenticode signer subject |
+| `CustomAction` table | `` SELECT `Action`, `Type`, `Target`, `Source` FROM `CustomAction` `` | The Scripts tab |
+| `Binary` table | `` SELECT `Data` FROM `Binary` WHERE `Name` = ? `` | Scripts of current cimipkg packages |
+| The file on disk | `X509Certificate2.CreateFromSignedFile`, `WinVerifyTrust` | Authenticode signer and verification |
 
 Every table read is guarded by a `db.TableExists(...)` check, so an MSI with no
 `File` table or no `CustomAction` table inspects cleanly with those views empty.
@@ -91,7 +92,8 @@ of the real one.
 The two paths diverge in `LoadMsiMetadata`:
 
 **cimipkg MSI** — detected by the presence of a non-empty `CIMIAN_PKG_BUILD_INFO`
-property. That property holds the original `build-info.yaml` verbatim. It becomes
+property. That property holds the original `build-info.yaml`, base64-encoded (older
+builds hold it as plain YAML). The decoded document becomes
 the **Metadata** tab content and is deserialised through the same YAML path the
 `.nupkg` inspector uses, so the structured fields match. If the YAML is malformed
 the deserialisation failure is swallowed and the inspector falls back to Property
@@ -138,7 +140,8 @@ this tool does not perform. See
 
 ### Custom actions and the Scripts tab
 
-Every row of `CustomAction` is examined. A row is shown only if **both** of these
+Every row of `CustomAction` is examined. Apart from the
+[cimipkg script actions](#cimipkg-scripts), a row is shown only if **both** of these
 hold:
 
 - The low three bits of the `Type` value are `5` (JScript) or `6` (VBScript) —
@@ -166,28 +169,40 @@ For the actions that do qualify, the `Target` column text is displayed. Action n
 
 with the relative path rendered as `CustomAction/<ActionName>`.
 
-### The cimipkg VBScript decoder
+### cimipkg scripts
 
-cimipkg emits its PowerShell scripts as an inline VBScript custom action that
-carries the script as chunked base64: many `b64 = b64 & "..."` assignment lines,
-each short enough to stay under the VBScript parser's per-line limit. At install
-time the VBS decodes that blob and hands it to `powershell.exe -File`.
+Current cimipkg keeps each PowerShell script, base64-encoded, in a `Binary` table row
+named after the EXE custom action that runs it (`CimianPreinstall`,
+`CimianPostinstall`, `CimianUninstall`). The inspector shows that row as the script
+only when the action's type, source and command line are exactly what cimipkg writes,
+and the MSI holds only the tables, custom actions and searches cimipkg writes, with
+plain folder values. The script is shown with the action's real Type, Source and
+Target above it.
 
-Showing that VBS to a human is useless, so `CimipkgVbsDecoder.TryDecode` reverses it
-offline:
+An action with one of those names that does not pass is listed as **Unrecognised
+Custom Action**, with its Type, Source, Target and what the source resolves to. A
+package whose `msi_properties` sets one of the script runtime properties is listed
+this way, and so is output from a cimipkg that writes a table or action the inspector
+does not know.
+
+Recognition is best-effort for well-formed packages, not a defence against a
+deliberately crafted MSI: sequence numbers, conditions, the `Upgrade` and payload
+tables and embedded streams are not checked, and neither are transforms or properties
+passed to `msiexec`. To read the raw tables, use an MSI table editor such as Orca.
+
+Older cimipkg builds emit each script as an inline VBScript custom action carrying it
+as chunked base64. `CimipkgVbsDecoder.TryDecode` reverses that offline:
 
 1. Match every `b64 = b64 & "<chunk>"` line with a whitespace-tolerant regex over the
    base64 alphabet.
 2. Concatenate the chunks and base64-decode.
-3. Strip a leading UTF-8 BOM if present (cimipkg prepends one so PowerShell 5.1 reads
-   the staged file reliably).
+3. Strip a leading UTF-8 BOM if present.
 
-Anything that fails — no chunk lines, or chunks that do not concatenate into valid
-base64 — returns `null` and the raw `Target` is shown instead. Nothing is executed at
-any point; this is a string transform.
+Anything that fails returns `null` and the raw `Target` is shown instead. The decoded
+script is shown, not the whole VBScript, so other code in the same action is not
+shown. Nothing is executed at any point.
 
-When the decode succeeds the script is renamed to match the `.pkg` layout, so a
-cimipkg MSI and a cimipkg `.pkg` present identically:
+Recognised and decoded scripts are named to match the `.pkg` layout:
 
 | Custom action | Script name | Type label | Path shown |
 |---|---|---|---|
@@ -202,14 +217,13 @@ ending ` scripts` with no newline in it — for example `# No preinstall scripts
 custom action still exists in the MSI sequence tables; it just has nothing worth
 reading, so an empty Scripts tab on a cimipkg MSI means "no author-written scripts",
 not "no custom actions".
-Newer cimipkg builds can carry scripts this tool does not list, so do not treat an empty tab as proof that the package runs no scripts.
-
 ### MSI caveats summary
 
 - No target-path resolution, no `Directory`/`Component` data.
-- Only script custom actions are visible; DLL and EXE actions are invisible.
+- Only script custom actions and cimipkg's own scripts are visible; other DLL and EXE
+  actions are invisible.
 - Property values of 200+ characters are omitted from the Metadata tab dump.
-- The signature check extracts a certificate; it does not validate it. See
+- The signature check does not look up certificate revocation. See
   [Signatures and Verification](Signatures-And-Verification).
 - **Export and "Open With" on payload files do not work for an MSI.** Both paths
   reopen the source file as a ZIP, which an MSI is not. See
@@ -295,14 +309,14 @@ directories are not shown, and nothing in a nested subdirectory is shown.
 
 ### Signature
 
-For ZIP-based packages the signature block is read from the YAML metadata text, not
-from the archive:
+For ZIP-based packages the signature is read from the YAML metadata text, not from
+the archive, and cannot be verified:
 
-| Line prefix in `build-info.yaml` | Effect |
+| In `build-info.yaml` | Effect |
 |---|---|
-| `signed_at:` | Marks the package Signed |
-| `certificate_hash:` | Marks the package Signed |
-| `certificate_subject:` | Provides the "Signed by" value |
+| `signature:` block with `certificate.subject` | **Not verified**, claimed signer shown |
+| `certificate_subject:` | **Not verified**, claimed signer shown |
+| `signed_at:` or `certificate_hash:` | **Not verified** |
 
 A real NuGet signature (`.signature.p7s` inside the package) is **not** read,
 verified or even noticed. A properly signed package from nuget.org will display as

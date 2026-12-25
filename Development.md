@@ -7,6 +7,7 @@
 | .NET 10.0 SDK | `TargetFramework` is `net10.0-windows`; CI pins `10.0.x` |
 | Windows 10 or 11 | WPF and Windows Forms are both enabled; this does not cross-compile from another OS |
 | Windows SDK | Only for `signtool.exe` when signing locally |
+| `cimipkg.exe` | On `PATH`, from [cimian-pkg](https://github.com/windowsadmins/cimian-pkg); only for the MSI |
 | Visual Studio 2022 or VS Code | Optional |
 
 The WiX toolset is **not** a prerequisite. MSI databases are read through a built-in
@@ -27,10 +28,20 @@ pkg-inspector/
 │   │   └── MsiDatabase.cs
 │   ├── MsiInspectorService.cs
 │   ├── PackageInspectorService.cs
-│   └── CimipkgVbsDecoder.cs
+│   ├── CimipkgVbsDecoder.cs
+│   ├── CimipkgScriptAction.cs
+│   ├── CimipkgRuntime.cs
+│   ├── Authenticode.cs
+│   ├── PackageSignatureReader.cs
+│   └── DisplayText.cs
 ├── Converters/
 │   └── BoolToVisibilityConverter.cs
 ├── Resources/
+├── scripts/
+│   ├── build-msi.ps1
+│   ├── postinstall.ps1
+│   └── uninstall.ps1
+├── tests/PkgInspector.Tests/
 ├── .github/workflows/
 │   ├── ci.yml
 │   └── release.yml
@@ -78,13 +89,18 @@ dotnet run -- --help
 
 ## Tests
 
-There is **no test project** in the repository and no test step in CI. Verification is
-manual. If you change the inspection services, exercise at least these cases by hand:
+`tests/PkgInspector.Tests` builds its own MSI and `.pkg` fixtures, and CI runs it:
+
+```powershell
+dotnet test tests/PkgInspector.Tests
+```
+
+Some behaviour is still worth exercising by hand if you change the inspection services:
 
 | Case | What it proves |
 |---|---|
 | A third-party MSI with a `File` table and DLL custom actions | Property, file and architecture reads; that non-script actions are correctly skipped |
-| A cimipkg-built MSI | `CIMIAN_PKG_BUILD_INFO` rehydration, the VBS decode, placeholder filtering |
+| A cimipkg-built MSI | `CIMIAN_PKG_BUILD_INFO` decoding, the `Binary` table scripts, placeholder filtering |
 | An MSI with no `CustomAction` table | The `TableExists` guards |
 | An MSI with a deliberately malformed `CIMIAN_PKG_BUILD_INFO` | The YAML-failure fallback to property-table metadata |
 | A `.nupkg` with a root `.nuspec` and no `payload/` | `.nuspec` parsing and the empty-file-tree path |
@@ -103,12 +119,12 @@ contains the runtime alongside the executable.
 | `-Configuration` | string | `Release` | Passed to `dotnet build` and `dotnet publish` |
 | `-OutputPath` | string | `.\build` | Root of the output tree; binaries land in `<OutputPath>\<arch>` |
 | `-Architecture` | `x64` / `arm64` / `both` / `auto` | `both` | `auto` picks from `PROCESSOR_ARCHITECTURE`, falling back to `win-x86` |
-| `-CertificateThumbprint` | string | auto-detected | Signs with this specific certificate |
+| `-CertificateThumbprint` | string | `CERTIFICATE_THUMBPRINT`, else auto-detected | Signs with this specific certificate |
 | `-TimeStampServer` | string | `http://timestamp.digicert.com` | RFC 3161 timestamp URL |
 | `-ListCerts` | switch | — | Lists usable code-signing certificates and exits |
 | `-FindCertSubject` | string | — | Lists certificates whose subject contains this string, and exits |
-| `-SkipPkg` | switch | — | Skips the legacy `.pkg` packaging attempt |
-| `-Version` | string | timestamp | Sets `AssemblyVersion`, `FileVersion` and `InformationalVersion` |
+| `-SkipMsi` | switch | — | Skips the MSI; `-SkipPkg` is an alias |
+| `-Version` | string | `BUILD_VERSION`, else timestamp | Sets `AssemblyVersion`, `FileVersion` and `InformationalVersion` |
 
 Build both architectures:
 
@@ -122,10 +138,10 @@ Build one:
 .\build.ps1 -Architecture x64
 ```
 
-Build without attempting legacy `.pkg` packaging:
+Build without the MSI:
 
 ```powershell
-.\build.ps1 -Architecture x64 -SkipPkg
+.\build.ps1 -Architecture x64 -SkipMsi
 ```
 
 The auto-generated version is a timestamp in the form `YYYY.MM.DD.HHMM`, which is
@@ -135,7 +151,7 @@ also how the welcome screen formats the assembly version for display.
 
 Certificate selection order:
 
-1. `-CertificateThumbprint` if given.
+1. `-CertificateThumbprint` if given, else `CERTIFICATE_THUMBPRINT`.
 2. Otherwise a certificate whose subject contains `$env:PREFERRED_CERT_SUBJECT`
    (settable from `.env`), newest expiry first.
 3. Otherwise the best remaining candidate, preferring `Cert:\CurrentUser\My` over
@@ -157,12 +173,10 @@ List what is available:
 
 `.env` keys are documented on [Configuration](Configuration#build-time-configuration-env).
 
-### Legacy `.pkg` output
+### MSI output
 
-The legacy `.pkg` step does not work with current cimipkg; pass `-SkipPkg`. The script
-calls cimipkg without `--pkg`, so cimipkg builds an MSI by default, and the staged
-`build-info.yaml` has no `product` block, which cimipkg requires. The published
-distribution channel is the release ZIP.
+After publishing, `scripts\build-msi.ps1` packages each architecture with cimipkg into
+`<OutputPath>\PkgInspector-<arch>-<version>.msi`.
 
 ## Continuous integration
 
@@ -178,13 +192,14 @@ distribution channel is the release ZIP.
 | `TZ` | `America/Vancouver` |
 
 Steps: checkout, setup .NET, restore the NuGet cache keyed on the project files,
-`dotnet restore`, `dotnet build --configuration Release --no-restore`. That is the
-whole gate — a green CI run means "it compiles", nothing more.
+`dotnet restore`, `dotnet build --configuration Release --no-restore`, and
+`dotnet test tests/PkgInspector.Tests`.
 
 ## Cutting a release
 
-`.github/workflows/release.yml` triggers on a pushed tag matching `v*` and needs
-`contents: write`.
+`.github/workflows/release.yml` triggers on a pushed tag matching `v*`. A build job
+with a read-only token produces the files, and a second job with `contents: write`
+publishes them.
 
 1. Derive the version by stripping the leading `v` from the tag name.
 2. For each of `win-x64` and `win-arm64`, `dotnet publish` with
@@ -195,11 +210,13 @@ whole gate — a green CI run means "it compiles", nothing more.
    the derived version.
 3. `Compress-Archive` **just `pkginspector.exe`** into
    `release/pkginspector-<arch>.zip`. Each ZIP therefore contains exactly one file.
+   It then builds `PkgInspector-<arch>-<version>.msi` with a pinned, checksum-verified
+   cimipkg.
 4. Generate release notes: a build-info block naming the .NET SDK version, the runner
    OS and a link to the workflow run; the GitHub auto-generated notes with
    ` by @user in ` reduced to ` in ` and the "New Contributors" section stripped; and
    a signing-instructions block.
-5. `gh release create <tag>` with both ZIPs attached.
+5. `gh release create <tag>` with both ZIPs and both MSIs attached.
 
 To cut a release:
 

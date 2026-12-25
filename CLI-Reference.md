@@ -104,13 +104,13 @@ Errors are written to **stderr**; all normal output goes to stdout.
 ## `-g` / `--show-signature`
 
 This flag opens the package **as a ZIP archive**, looks for a top-level
-`build-info.yaml` entry, and reads three keys out of it by line-prefix matching:
+`build-info.yaml` entry, and reads the signature it claims. Nothing is verified.
 
 | Key in `build-info.yaml` | Reported as |
 |---|---|
-| `certificate_subject` | Signer subject — its presence is what makes the package "Signed" |
-| `signed_at` | Signing timestamp |
-| `certificate_hash` | Certificate hash |
+| `signature.certificate.subject`, or the older flat `certificate_subject` | Claimed signer — without it the package is reported as not signed |
+| `signature.timestamp`, or `signed_at` | Signing timestamp |
+| `signature.certificate.thumbprint`, or `certificate_hash` | Certificate hash |
 
 Because the implementation is a ZIP read, `-g` works on `.nupkg` and legacy `.pkg`
 and **fails on `.msi`** — an MSI is a COM structured-storage file, not a ZIP, so the
@@ -120,17 +120,17 @@ in the CLI; see [Signatures and Verification](Signatures-And-Verification).
 
 ### Output, normal mode
 
-A signed archive:
+An archive that claims a signature:
 
 ```text
 Signature information for "VendorApp.nupkg"
-   summary                 : Signed by "CN=Example Publisher, O=Example Org, C=CA"
+   summary                 : NOT VERIFIED - package claims to be signed by "CN=Example Publisher, O=Example Org, C=CA"
    signed at               : 2026-04-11T10:22:31Z
    certificate hash        : 1423F241DFF85AD2C8F31DBD70FB597DAC85BA4B
 ```
 
 The `signed at` and `certificate hash` lines are printed only when those keys are
-present. An unsigned archive:
+present. An archive with no claimed signer:
 
 ```text
 Package "VendorApp.nupkg" is not signed
@@ -145,17 +145,17 @@ No signature information found (no build-info.yaml)
 
 ### Output, quiet mode
 
-With `-q`, one line, pipe-separated, no header. Signed:
+With `-q`, one line, pipe-separated, no header. With a claimed signer:
 
 ```text
-Signed|CN=Example Publisher, O=Example Org, C=CA|2026-04-11T10:22:31Z|1423F241DFF85AD2C8F31DBD70FB597DAC85BA4B
+Unverified|CN=Example Publisher, O=Example Org, C=CA|2026-04-11T10:22:31Z|1423F241DFF85AD2C8F31DBD70FB597DAC85BA4B
 ```
 
-Fields are, in order: literal `Signed`, certificate subject, `signed_at`,
-`certificate_hash`. The last two are emitted as empty strings when absent, so the
-line always has four fields and three separators. **The subject itself commonly
-contains commas but never a pipe**, which is why the separator is `|` — split on
-`|`, never on `,`.
+Fields are, in order: literal `Unverified`, certificate subject, timestamp,
+certificate hash. The last two are emitted as empty strings when absent, so the
+line always has four fields and three separators. A `|` inside a value is written as
+`\u007C` and control characters as `\uXXXX`. **The subject itself commonly
+contains commas**, so split on `|`, never on `,`.
 
 Unsigned, quiet:
 
@@ -167,7 +167,7 @@ Unsigned
 
 ```powershell
 $result = & pkginspector -g -q .\VendorApp.nupkg
-if ($result -like 'Signed|*') {
+if ($result -like 'Unverified|*') {
     $parts = $result -split '\|'
     [pscustomobject]@{
         Subject         = $parts[1]
@@ -296,8 +296,8 @@ Check the signature block of every NuGet package in a directory:
 Get-ChildItem *.nupkg | ForEach-Object { "$($_.Name): $(& pkginspector -g -q $_.FullName)" }
 ```
 
-Collect the unsigned ones:
+Collect the ones that claim no signer:
 
 ```powershell
-Get-ChildItem *.nupkg | Where-Object { (& pkginspector -g -q $_.FullName) -notlike 'Signed|*' }
+Get-ChildItem *.nupkg | Where-Object { (& pkginspector -g -q $_.FullName) -notlike 'Unverified|*' }
 ```

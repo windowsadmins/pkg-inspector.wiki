@@ -1,61 +1,46 @@
 # Signatures and Verification
 
-The green **Signed** badge in Package Inspector is weaker than it looks. This page
-says exactly what it proves, what it does not, and what to run instead when you need
-a real answer.
+The signature badge in Package Inspector means different things for different formats.
+This page says exactly what each value proves, what it does not, and what to run
+instead when you need more.
 
 ## What the badge actually means
 
-There are two entirely separate implementations behind one badge, chosen by format.
+The badge reads **Signed**, **Not verified** or **Unsigned**. Only an MSI can show
+**Signed**.
 
-### MSI — a certificate was extracted
+### MSI — Authenticode verification
 
-`MsiInspectorService.CheckSignature` calls:
+The signer certificate is read from the file, and the file is then verified with
+`WinVerifyTrust`:
 
-```csharp
-X509Certificate2.CreateFromSignedFile(msiPath)
-```
-
-If that returns a certificate, `IsSigned` is set to `true` and the certificate's
-`Subject` becomes the "Signed by" string. If it throws — for any reason at all — the
-package is reported unsigned. That is the entire check.
-
-So a green badge on an MSI means: *a signing certificate was successfully read out of
-this file*. It does **not** mean any of the following:
-
-| Not checked | Consequence |
+| Result | Badge |
 |---|---|
-| Certificate chain builds to a trusted root | A self-signed or unknown-CA certificate shows green |
-| Certificate is within its validity period | An expired certificate shows green |
-| Certificate is revoked | A revoked certificate shows green |
-| Certificate has the Code Signing EKU | A certificate issued for something else entirely shows green |
-| The signature matches the file's contents | This is the important one — see below |
-| A timestamp is present or valid | No timestamp information is displayed at all |
-| The signature is trusted *on this machine's* policy | Nothing about local trust or WDAC/AppLocker policy is consulted |
+| Windows accepts the signature for this file | **Signed**, with the certificate subject |
+| A certificate is present but does not verify | **Not verified**, with the subject as the claimed signer |
+| No certificate can be read | **Unsigned** |
 
-The last item in the "not checked" list deserves its own sentence:
-`CreateFromSignedFile` reads the certificate out of the signature blob without
-verifying that the signature is valid for the file's current contents. A tampered
-MSI that retains its original signature blob still shows green.
+Verification uses the trust settings of the machine you inspect on. Certificate
+revocation is not looked up, and nothing is fetched from the network, so a revoked
+certificate can still show **Signed**. No timestamp details are displayed, and local
+WDAC or AppLocker policy is not consulted.
 
-### nupkg and pkg — three lines of YAML
+### nupkg and pkg — a claim in `build-info.yaml`
 
-For ZIP-based packages there is no cryptography whatsoever.
-`PackageInspectorService.CheckPackageSignature` scans the raw metadata text for
-line prefixes:
+For ZIP-based packages nothing can be verified. A `.pkg` records its signature only in
+`build-info.yaml`, and its `signed_hash` is a plain hash that is not made with the
+certificate's key. The inspector reports what the package claims:
 
-| Line prefix in `build-info.yaml` | Effect |
+| In `build-info.yaml` | Effect |
 |---|---|
-| `signed_at:` | Sets Signed |
-| `certificate_hash:` | Sets Signed |
-| `certificate_subject:` | Provides the "Signed by" string |
+| `signature:` block with `certificate.subject` | **Not verified**, with the claimed signer |
+| Older flat key `certificate_subject:` | **Not verified**, with the claimed signer |
+| Older flat key `signed_at:` or `certificate_hash:` alone | **Not verified** in the GUI; `-g` reports not signed |
+| None of these | **Unsigned** |
 
-The GUI badge needs `signed_at:` or `certificate_hash:`; `certificate_subject:` alone
-leaves it Unsigned. `pkginspector -g` needs `certificate_subject:`, so the two can
-disagree. **Anyone who can edit a text file inside
-the archive can make the badge go green.** This is a provenance label written by the
-packaging tool, not a verification result, and should be read as "the build system
-claims it signed this".
+`pkginspector -g` follows the same rule and prints `Unverified|...`, never `Signed|...`.
+Anyone who can edit a text file inside the archive can write these keys, so read them
+as "the build system claims it signed this".
 
 A real NuGet package signature — the `.signature.p7s` entry that `nuget verify`
 checks — is never read. Packages properly signed for nuget.org display as
@@ -65,17 +50,17 @@ checks — is never read. Packages properly signed for nuget.org display as
 
 | Format | Mechanism | Cryptographically meaningful? |
 |---|---|---|
-| `.msi` | Extract Authenticode certificate from the file | Partially: the certificate is real, but nothing about it is validated |
-| `.nupkg` | Read three keys from `build-info.yaml` | No |
-| `.pkg` | Read three keys from `build-info.yaml` | No |
+| `.msi` | `WinVerifyTrust` on the file | Yes, except that revocation is not checked |
+| `.nupkg` | Signature keys in `build-info.yaml` | No |
+| `.pkg` | Signature keys in `build-info.yaml` | No |
 | `.nupkg` (`.signature.p7s`) | Not read | Not applicable |
 
 ## Hashing
 
 Package Inspector computes **no hashes**. There is no SHA-256 display, no hash of the
 package, no per-file digest, no comparison against a published checksum, and no
-integrity verification of any kind. The `certificate_hash` field that `-g` can print
-is a value copied out of the package's own YAML, not something the tool calculates.
+comparison of any kind. The certificate hash that `-g` can print is a value copied out
+of the package's own YAML, not something the tool calculates.
 
 If a page, a script or a colleague tells you Package Inspector verified a hash, it
 did not.
@@ -131,10 +116,9 @@ A sensible pre-deployment check on a vendor MSI is both tools, in this order:
    published?
 3. Package Inspector — given that it is authentic, what does it actually do?
 
-Package Inspector answers the third question well and the first two not at all. Its
-badge is a convenience indicator for "does this package have a signature on it",
-useful for spotting the unsigned outlier in a directory of vendor downloads, and
-nothing more.
+Package Inspector answers the third question well and the second not at all. For the
+first, its **Signed** badge on an MSI is a real verification of the file, but it does
+not check revocation and it names no timestamp.
 
 ## Where the tool's own signature stands
 

@@ -26,7 +26,7 @@ window stays where it was. Common causes are in
 |---|---|
 | `◀` button | Returns to the welcome screen and clears the loaded package. There is no forward button and no history. |
 | Package name | The resolved metadata name, not the file name. |
-| Signature badge | Green `Signed` or grey `Unsigned`. Read [what this badge means](Signatures-And-Verification) before trusting it. |
+| Signature badge | `Signed`, `Not verified` or `Unsigned`. Read [what this badge means](Signatures-And-Verification). |
 | File name | The package file name, under the package name. |
 | **Export...** | Exports the whole package — see [Export](#export). |
 
@@ -45,8 +45,8 @@ Two to four panels, top to bottom.
 | Description | Metadata description |
 | Author | Metadata author / `Manufacturer` / `.nuspec` authors |
 | License | Metadata license |
-| Homepage | Metadata homepage, rendered as a clickable link that opens in the default browser |
-| Signature | `Signed`/`Unsigned` plus the signer subject |
+| Homepage | Metadata homepage; an `http` or `https` URL is a link that opens in the default browser, anything else is plain text |
+| Signature | `Signed`, `Not verified` or `Unsigned`, plus the signer or claimed signer |
 
 **Installation Details**
 
@@ -112,15 +112,13 @@ What appears here:
 
 | Format | Contents |
 |---|---|
-| cimipkg `.msi` | PowerShell decoded out of the base64-chunked VBScript custom actions, named `preinstall.ps1` / `postinstall.ps1` / `uninstall.ps1`. Placeholder stubs are omitted. |
+| cimipkg `.msi` | PowerShell from the `Binary` table (or decoded from VBScript in older builds), named `preinstall.ps1` / `postinstall.ps1` / `uninstall.ps1`. Placeholder stubs are omitted. An action that is not [recognised](Formats#cimipkg-scripts) is listed as it is. |
 | third-party `.msi` | `Target` text of VBScript and JScript custom actions only. DLL and EXE custom actions are **not listed**. |
 | `.pkg` / `.nupkg` | `*.ps1` from the top level of `scripts/` and `tools/` |
 
 The consequence for a third-party MSI is worth repeating: an empty Scripts tab does
 **not** mean the package runs nothing. It means the package runs nothing this tool
 can read. See [Formats](Formats#custom-actions-and-the-scripts-tab).
-
-Newer cimipkg builds can carry scripts this tool does not list, so do not treat an empty tab on a cimipkg MSI as proof that the package runs no scripts.
 
 Right-click on the script list:
 
@@ -140,7 +138,7 @@ The raw metadata text, read-only.
 
 | Format | What you see |
 |---|---|
-| cimipkg `.msi` | The original `build-info.yaml`, verbatim from the `CIMIAN_PKG_BUILD_INFO` property |
+| cimipkg `.msi` | The original `build-info.yaml`, decoded from the `CIMIAN_PKG_BUILD_INFO` property |
 | third-party `.msi` | A synthesised `# MSI Property Table` dump, `Key: Value`, sorted by key, **with every value 200 characters or longer omitted** |
 | `.pkg` | `build-info.yaml` verbatim |
 | `.nupkg` | The `.nuspec` XML verbatim, or `build-info.yaml` if the package has one |
